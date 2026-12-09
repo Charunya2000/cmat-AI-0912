@@ -1,0 +1,37 @@
+name: Nexus Scan and NPM Publish
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner-label:
+        description: "Runner label"
+        required: false
+        type: string
+        default: self-hosted
+      package-name:
+        description: "NPM package name"
+        required: true
+        type: string
+      package-version:
+        description: "NPM package version"
+        required: true
+        type: string
+
+jobs:
+  init:
+    name: Initialize
+    uses: devsecops/shared-github-actions/.github/workflows/init.yml@v10.0.0
+    secrets: inherit
+    with:
+      operation: build,security
+      runner-label: ${{ inputs.runner-label }}
+
+  nexus-scan-publish:
+    name: Nexus Scan
+    needs: [init]
+    uses: devsecops/shared-github-actions/.github/workflows/publish_package_adhoc.yml@v10.0.0
+    secrets: inherit
+    with: 
+      package-name: ${{ inputs.package-name }}
+      package-version: ${{ inputs.package-version }}
+      runner-label: ${{ inputs.runner-label }}

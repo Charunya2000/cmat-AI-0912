@@ -1,0 +1,61 @@
+{
+    "productName": "nps-cmat-ai-assistant",
+    "platformProject": "nps2",
+    "imageDir": "nps-cmat-ai-assistant",
+    "artifactType": "NODEJS",
+    "isLibrary":false,
+    "atlasId": "APP-2896",
+    "asmNumber": "ASM0006372",
+    "technicalOwnerEmailId": "Hari.X.Meda@kp.org",
+    "technicalSME": "D458419",
+    "defaultEmails": [
+      "NPGDevOps@KaiserPermanente.onmicrosoft.com"
+    ],
+    "artifactory-credential-id": "artifactory-credential-pipeline",
+    "stages": {
+      "npm-build": {
+          "shrinkwrap": false, 
+          "npm-run-script" : "",
+          "whiteHat": true,
+          "node-version": "22",
+          "sonarqube": true,
+          "sonarParameter": "-Dsonar.sources=src -Dsonar.javascript.lcov.reportPaths=coverage/lcov.info",
+            
+          "securityScan": {
+              "scanBranch": "main",
+              "applicationID": "nps-cmat-ai-assistant"
+          }
+      },
+      "imageBuild": {
+        "imageSecurityPolicy": "critical",
+        "namespace": "kp-hpbio-aks-nps2"
+      },
+      "aksDeploy": {
+        "helmTemplateVersion": "1.33.0",
+        "saveDeployment": true,
+        "cdDeploymentEnv":["dev02"],
+        "deployEnvironments": {
+          "dev02": {
+            "subscriptionId": "kp-azure-dev-02",
+            "namespace": "kp-hpbio-aks-nps2-dev",
+            "resourceGroup": "kp-rg-cpe-aks-dev-02",
+            "clusterName": "kp-cpe-aks-dev-02",
+            "deleteResources": true,
+            "tlscertupload": false,
+            "kpconfigInfo": {
+              "serviceName": "npg",
+              "profile": "cert-config-dev02",
+              "label": "azure_Dev",
+              "passEncryptFlag": false,
+              "configRefreshFlag": true,
+              "release-comments": "Comments about dev02 release.",
+              "configJSONCredentialsID": "AKS_AZKPCONFIG_NPG_NON_PROD"
+            }
+          }
+        }
+      }
+    },
+    "kpBio": "Health Plan",
+    "botApigeeDeploy": false,
+    "botDeploy": false
+  }

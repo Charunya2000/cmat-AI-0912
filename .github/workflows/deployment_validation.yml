@@ -1,0 +1,68 @@
+name: Deployment Validation
+on:
+  workflow_dispatch:
+    inputs:
+      test-artifact-version:
+        description: Test Artifact version
+        type: string
+        required: false
+      test-config-version:
+        description: Test Config version
+        type: string
+        required: false
+      test-type:
+        description: Test Type
+        type: choice
+        required: true
+        default: smoke
+        options:
+        - smoke
+        - regression
+      environment:
+        description: Backend Environment Name
+        type: string
+        required: true
+        options:
+        - dev
+        - qa
+        - uat
+      routing:
+        description: Dynamic Routing variable for Smoke/Regression Tests
+        type: choice
+        required: true
+        options:
+        - live
+        - test
+      qtest-release-cycle-id:
+        description: 'qtest-release-cycle-id: Numeric ID from qTest URL for the Test Cycle (e.g. 942685 from https://qtest.appl.kp.org/<project_id>/portal/project#id=942685)'
+        type: string
+        required: false
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+env:
+  TEAM_APP_KEY: ${{ secrets.TEAM_APP_KEY }}
+  TEAM_APP_ID: ${{ vars.TEAM_APP_ID }}
+  
+jobs:
+  init:
+    name: Initialize
+    uses: devsecops/shared-github-actions/.github/workflows/init.yml@master
+    secrets: inherit
+    with:
+      context: test
+      operation: ${{ inputs.environment }}
+
+  deployment-validation:
+    name: Deployment validation stage
+    uses: devsecops/shared-github-actions/.github/workflows/test_aks_service.yml@master
+    needs:
+      - init
+    secrets: inherit
+    with:
+      test-type: ${{ inputs.test-type }}
+      routing: ${{ inputs.routing }}
+      aks-env: ${{ inputs.environment }}
+      operation: deployment-validation
+      qtest-release-cycle-id: ${{ inputs.qtest-release-cycle-id }}
+      test-framework: ${{ needs.init.outputs.test-framework }}
+      test-artifact-version: ${{ inputs.test-artifact-version }}

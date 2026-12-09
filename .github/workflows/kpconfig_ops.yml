@@ -1,0 +1,59 @@
+#Confluence link for kpconfig operations: https://confluence-aes.kp.org/display/DCDEV/KP+Config+Operations
+name: KPConfig Operations
+
+on:
+  workflow_dispatch:
+    inputs:
+      kpconfig-operation:
+        description: 'Select KPConfig Operation'
+        type: choice
+        required: true
+        options:
+          - config-refresh
+          - paas-encrypt-kpconfig
+          - migration-pattern-kpconfig
+        default: config-refresh
+      branch:
+        description: 'Repository branch'
+        type: string
+        default: 'master'
+        required: true
+      env:
+        description: 'Environment for KPConfig operations'
+        type: choice
+        required: true
+        options:
+        - dev
+        - qa
+        - perf
+        - uat
+        - prod
+        - dr
+      paasencryptvalue:
+        description: "Paasencrypt only: Provide base64 string of key & value running following command - echo 'key1:value1,key2:value2' | base64"
+        type: string
+        required: false
+      deployment-ticket:
+        description: Deployment ticket (Required for KPD UAT/DRN/Prod/Dr config refresh)
+        type: string
+
+jobs:
+  init:
+    name: Initialize
+    uses: devsecops/shared-github-actions/.github/workflows/init.yml@master
+    secrets: inherit
+    with:
+      operation: deploy-to-${{ inputs.env }}
+      branch: ${{ inputs.branch }}
+
+  kpconfig-operation:
+    name: KPConfig operation
+    uses: devsecops/shared-github-actions/.github/workflows/kp_config_ops.yml@master
+    secrets: inherit
+    needs:
+    - init
+    with:
+      operation: ${{ inputs.kpconfig-operation }}
+      deploy-env: ${{ inputs.env }}
+      password-user-input: ${{ inputs.paasencryptvalue }}
+      deployment-ticket: ${{ inputs.deployment-ticket }}

@@ -1,0 +1,120 @@
+##This is a sample app values.yaml file that works with the corresponding app chart
+##to create required manifests that support deployment in the sample aks cluster.
+##The chart currently doesn't support TLS for domains. We need to figure out how to enable this in a flow
+
+##This section describes the application deployment
+#For reference see the following PSG: <URL>
+replicaCount: 1
+name: nps-cmat-ai-assistant
+labels:
+  #----App owner NUID----
+  app.kubernetes.io/managed-by-NUID: P820707
+
+#This section describes where to pick up the image for your application and it's version (tag)
+#label section is only required if app is *ext* and will have a route assigned
+#AR: The container port should be the same as set in the Dockerfile and may not need to be exposed to users if we adopt convention
+image:
+  repository: nps-cmat-ai-assistant
+  tag: 1.0.0
+  pullPolicy: Always
+  labels:
+    app: frontend-or-api
+  containerPort: 8085
+##Add env variables required for the application in the section below.
+##These will be injected into the running pod for application useage.
+env:
+  - name: LOG_LEVEL
+    value: "info"
+  - name: KPCONFIG_NAME
+    value: npg
+  - name: KPCONFIG_PROFILE
+    value: dev02
+  - name: KPCONFIG_LABEL
+    value: azure_Dev
+  - name: KPCONFIG_ACCESSTOKEN
+    valueFrom:
+      secretKeyRef:
+        name: kp-config-aks-dev02
+        key: KPCONFIG_ACCESSTOKEN
+  - name: KPCONFIG_USER
+    valueFrom:
+      secretKeyRef:
+        name: kp-config-aks-dev02
+        key: KPCONFIG_USER
+  - name: KPCONFIG_PASSWORD
+    valueFrom:
+      secretKeyRef:
+        name: kp-config-aks-dev02
+        key: KPCONFIG_PASSWORD
+  - name: KPCONFIG_URI
+    valueFrom:
+      secretKeyRef:
+        name: kp-config-aks-dev02
+        key: KPCONFIG_URI
+
+
+#This section defines the liveness and readiness probes for your application.
+#Recommanded mapping: liveness probe maps to existing CF liveness probe URL / readiness probe maps to existing /health URL
+livenessProbe:
+  enabled: true
+  initialDelaySeconds: 60
+  periodSeconds: 10
+  timeoutSeconds: 1
+  successThreshold: 1
+  failureThreshold: 3    
+  httpGet:
+    path: /
+    port: 8085
+readinessProbe:
+  enabled: true
+  initialDelaySeconds: 60
+  periodSeconds: 30
+  timeoutSeconds: 5
+  successThreshold: 1
+  failureThreshold: 3   
+  httpGet:
+    path: /
+    port: 8085
+#This parameter is not required for IBM flows and should be set to false
+configmap:
+  enabled: false
+#This section defines the amount of memory and cpu your application requires.
+#The Requests will be used to determine which node to run the application on.
+#The Limits is the actual resource limit to be allocated to the application instance. These should be the same, unless reviewed by CAS
+resources:
+  limits:
+    cpu: 1
+    memory: 1024Mi
+  requests:
+    cpu: 1
+    memory: 1024Mi
+
+##This section describes the service that will be used to route to your application within Kubernetes.
+##This section DOES NOT impact routing to your service outside the platform
+#For reference see the following PSG: <URL>
+service:
+  port: 80
+  targetPort: 8085
+
+#This section describes the routing to your service from outside Kubernetes.
+##Only the HTTP routing is supported and TLS is required.
+##This route will only be used for single service testing, NOT for production
+#For reference see the following PSG: <URL>
+virtualServer:
+  enabled: true
+  vss:
+    - host: dev-testroute-biz-1.nps2.aksnp.azure.kp.org
+      type: live
+
+
+##We need to add a section and resources for Istio to control production routes
+##These resources must support broader set of features, including Blue/Green deployment, wieghted routing, etc.
+#For reference see the following PSG: <URL>
+
+##This is a generic section and can be ignored
+#AR: Can we clean up these settings or required?
+nameOverride: ""
+fullnameOverride: ""
+nodeSelector: { }
+tolerations: [ ]
+affinity: { }

@@ -1,0 +1,128 @@
+---
+# Name of the GitHub Actions workflow
+name: Build & Deploy to AKS
+# Trigger the workflow on specific events
+on:
+  # # Trigger on push events to specified branches
+  # push:
+  #   branches:
+  #     - 'master'        # On push to the master branch
+  #     - 'main'          # On push to the main branch
+  #     - 'release/**'    # On push to any release branch
+  #     - 'develop/**'    # On push to any develop branch
+  #   paths-ignore:
+  #     - '**/README.md'  # Ignore pushes to README.md
+  #     - '.github/**'    # Ignore changes within the .github directory
+ 
+  # Trigger on pull requests
+#   pull_request:
+  # Trigger manually with workflow_dispatch
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: 'Select Pipeline Operation'    # Description of the input
+        type: choice                                # Input type is a choice
+        required: true                              # Input is mandatory
+        options:                                    # List of options for the input
+          - build                                   # Operation to go build to deploy
+          - build-only                              # Operation to build application artifact alone
+          - docker-build                            # Operation to do source code build only
+          - build-pipeline-extension                # Operation to build extension jobs only
+          - update-main-workflow                    # Operation to update main workflow only
+          - deploy-to-devsb                         # Operation to do deploy to devsb only
+          - deploy-to-dev02                         # Operation to do deploy to dev02 only
+          - deploy-to-dev3                         # Operation to do deploy to dev02 only
+          - deploy-to-qa3                         # Operation to do deploy to qa3 only
+          - deploy-to-qa                            # Operation to do deploy to qa only
+          - deploy-to-perf                          # Operation to do deploy to perf only
+          - deploy-to-uat                           # Operation to do deploy to uat only
+          - deploy-to-uat2                          # Operation to do deploy to uat2 only
+          - deploy-to-prod                          # Operation to do deploy to prod only
+          - deploy-to-dr                            # Operation to do deploy to dr only
+          - deploy-cd                               # Operation to do deploy to specific env which are defined in pipeline.json
+        default: build                              # Default option is 'build'
+ 
+      artifact-version:
+        description: 'Artifact version'             # Description of the artifact version input
+        type: string                                # Input type is a string
+        required: false                             # Input is optional
+ 
+# Customize the name of the workflow run
+run-name: ${{ github.event.pull_request.title }} ${{ inputs.operation }} on ${{ github.ref_name }}
+ 
+# Control concurrency to prevent parallel runs of the same workflow
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+ 
+# Define the jobs in the workflow
+jobs:
+  # Job to initialize the workflow
+  init:
+    name: Initialize
+    uses: devsecops/shared-github-actions/.github/workflows/init.yml@master    # Reuses a predefined workflow
+    secrets: inherit                                                            # Inherits secrets
+    with:
+      operation: ${{ inputs.operation }}                                        # Passes the operation input to the workflow
+
+  # Job to build the application
+  build-stage:
+    name: Build
+    uses: devsecops/shared-github-actions/.github/workflows/build_enterprise.yml@master    # Reuses a predefined build workflow
+    secrets: inherit                                                                        # Inherits secrets
+    needs:
+      - init                                                                                # Runs after the 'init' job
+    with:
+      deployable-artifact: ${{ needs.init.outputs.deployable-artifact }}
+      build-type: ${{ needs.init.outputs.build-type }}
+      operation: ${{ inputs.operation }}
+    if: ${{ !inputs.operation || inputs.operation == 'build' || inputs.operation == 'build-only' || inputs.operation == 'docker-build' }}
+
+  # Job to Build Extension Jobs
+  build-repo-extensions:
+    name: Build Extension Jobs
+    uses: devsecops/shared-github-actions/.github/workflows/extension.yml@master
+    secrets: inherit
+    needs: init
+    if: inputs.operation == 'build-pipeline-extension'
+    
+  # Job to build RRB manifest file
+  rrb-build:
+    name: Release Aware BOT - RRB
+    uses: devsecops/shared-github-actions/.github/workflows/rrb-build-manifest.yml@master  # Reuses a predefined rrb build workflow
+    needs:
+    - init                                                                                  # Uses output from 'init' job
+    - build-stage                                                                           # Depends on 'build-stage' job
+    # Conditional execution based on previous jobs
+    if: |
+      !cancelled() && (inputs.operation == 'build' || inputs.operation == null) &&
+      github.event_name != 'pull_request' &&
+      fromJson(needs.init.outputs.config-deploy-map).auto_deploy == true && needs.init.result != 'failure' && needs.build-stage.result != 'failure'
+    secrets: inherit                                                                        # Inherits secrets
+ 
+  # Job to deploy the application to AKS (Azure Kubernetes Service)
+  aks-deploy:
+    name: 'AKS deploy - ${{ matrix.value }}'                                        # Deploy to environment defined in matrix
+    strategy:
+      matrix:
+        value: ${{ fromJson(needs.init.outputs.config-deploy-map).deploy_environment }} # Matrix of environments to deploy
+      max-parallel: 1                                                               # Limits parallel execution to 1
+    uses: devsecops/shared-github-actions/.github/workflows/aks_deploy.yml@master  # Reuses a predefined AKS deployment workflow
+    secrets: inherit                                                                # Inherits secrets
+    needs:
+    - build-stage                                                                   # Depends on 'build-stage' job
+    - rrb-build                                                                     # Depends on 'rrb-build' job
+    - init                                                                          # Depends on 'init' job
+    with:
+      operation: 'deploy-to-${{matrix.value}}'                                      # Operation for deployment
+      deployment-ticket: ${{ needs.rrb-build.outputs.deployment-ticket }}           # deployment ticket for RRB flow
+      config-deploy-map: ${{ needs.init.outputs.config-deploy-map }}                # Configuration map for deployment
+      regression-envs: ${{ needs.rrb-build.outputs.regression-envs }}               # regression envs for RRB flow
+      bot-manifest: ${{ needs.rrb-build.outputs.bot-manifest }}                     # bot manifest for RRb flow
+      dod-check-envs: ${{ needs.rrb-build.outputs.dod-check-envs }}                 # dod-check-envs for rrb flow
+      bot-deploy: ${{ fromJson(needs.init.outputs.config-deploy-map).auto_deploy }} # Bot flag for RRB flow    
+      deploy-env: ${{ matrix.value }}                                               # Environment to deploy
+    # Conditional execution based on previous jobs
+    if: |
+      !cancelled() && needs.init.outputs.config-deploy-map && needs.init.outputs.deployable-artifact == 'True' &&
+      needs.init.result != 'failure' && needs.build-stage.result != 'failure' &&
+      needs.rrb-build.result != 'failure'

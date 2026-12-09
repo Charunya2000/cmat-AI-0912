@@ -1,0 +1,67 @@
+name: Synthetics BOT- Pre-Prod
+on:
+  workflow_dispatch:
+    inputs:
+      bot-manifest:
+        description: 'BOT Manifest'
+        required: true
+      deploy-env:
+        description: 'BOT Manifest'
+        default: 'uat'
+      repo-branch:
+        description: 'Repo.branch'
+        type: string
+      bot-deploy:
+        description: 'bot deployment flag'
+        required: false
+      app-type:
+        description: 'bot deployment type'
+        required: false
+env:
+  GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}        
+jobs:
+
+  init:
+    name: Initialize
+    uses: devsecops/shared-github-actions/.github/workflows/init.yml@master
+    secrets: inherit
+    with:
+      operation: 'build'
+      branch: ${{inputs.repo-branch}}
+      prod-flow: false
+
+  sre-synthetic-check:
+    name: Pre-Prod Synthetic Check
+    needs:
+      init
+    runs-on:
+      - self-hosted
+    steps:
+      - name: Set build environment vars
+        id: load-pipeline-props
+        uses: devsecops/shared-github-actions/.github/actions/load-pipeline-props-action@master
+        env:
+          SECRET_CONTEXT: ${{ secrets.PIPELINE_KP_CONFIG }}
+          GLOBAL_SECRET_CONTEXT: ${{ secrets.PIPELINE_KP_CONFIG_GLOBAL }}
+          ORG_SECRET_CONTEXT: ${{ secrets.PIPELINE_KP_CONFIG_ORG }}
+          BOT_DEPLOY: ${{ inputs.bot-deploy }}
+        with:
+          operation: deploy-bot
+
+      - name: SRE Pre Check
+        id: np-sre-pre-check
+        uses: devsecops/shared-github-actions/.github/actions/rdb-sre-prod-error-check-action@master
+        with:
+          bot-manifest: ${{ inputs.bot-manifest }}
+          bot-override: 'SYNTHETIC_CHECK'
+    
+      - name: Load to Postgres
+        id: pg-transaction
+        uses: devsecops/shared-github-actions/.github/actions/rrb-pg-transactions-action@master
+        with:
+          operation: postgress
+          pg-data: ${{ inputs.bot-manifest }}
+          step-name: 'SRE SYNTHETIC'
+          step-comments: ${{steps.np-sre-pre-check.outputs.sre-summary}}
+          deploy-env: ${{inputs.deploy-env}}
+          app-type: ${{inputs.app-type}}

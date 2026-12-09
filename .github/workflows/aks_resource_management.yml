@@ -1,0 +1,60 @@
+name: AKS Resource Management
+on:
+  workflow_dispatch:
+    inputs:
+      deploy-env:
+        type: choice
+        description: 'Environment to read subscription details from pipeline.json'
+        required: true
+        default: 'dev'
+        options:
+        - dev02
+      operation:
+        description: Select Operation
+        type: choice
+        options:
+        - Delete Resources
+        - Restart pods (rolling update)
+        - Parallel Restart pods (parallel update)
+        - Add/Update ENV variables
+        - Scale Up/Down Deployment
+        - List Resources
+      replicas:
+        description: Replicas to Scale (Required for Scale Up/Down Deployment operation)
+        type: string
+      env:
+        description: Environmental Variables(required for 'Add/Update ENV variables' operation, should be comma seperated)
+        type: string
+      email:
+        description: Email(more than one email recipients should be comma separated)
+        type: string
+        required: true
+      deployment-ticket:
+        description: Deployment ticket (Required for KPD higher envs)
+        type: string
+
+env:
+  TEAM_APP_KEY: ${{ secrets.TEAM_APP_KEY }}
+  TEAM_APP_ID: ${{ vars.TEAM_APP_ID }}
+  
+jobs:
+  init:
+    name: Initialize
+    uses: devsecops/shared-github-actions/.github/workflows/init.yml@master
+    secrets: inherit
+    with:
+      operation: deploy-to-${{ inputs.deploy-env }}
+      branch: ${{ inputs.branch }}
+      
+  aks-resource-management:
+    name: AKS Resource Management
+    uses: devsecops/shared-github-actions/.github/workflows/aks_resource_management.yml@master
+    secrets: inherit
+    if: needs.init.result != 'failure' && needs.init.result != 'cancelled'
+    needs: init
+    with:
+      deploy-env: ${{ inputs. deploy-env }}
+      operation: ${{ inputs.operation }}
+      replicas: ${{ inputs.replicas }}
+      env: ${{ inputs.env }}
+      email: ${{ inputs.email }}
